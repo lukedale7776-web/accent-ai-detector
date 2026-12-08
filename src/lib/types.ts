@@ -60,7 +60,7 @@ export interface AccentAnalysisResponse {
   features?: any;
   countryFlag: string;
   regionOrDialect: string;
-  confidenceScore: number;
+  confidenceScore?: number;
   imitatedAccentDetected: boolean;
   imitatedAccentDetails?: string;
   transcription: string;

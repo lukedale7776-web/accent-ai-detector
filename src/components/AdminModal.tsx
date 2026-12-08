@@ -312,7 +312,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                             <div className="flex items-center space-x-2">
                               <span className="font-bold text-white truncate">{item.country}</span>
                               <span className="px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-300 text-[10px] font-mono border border-indigo-500/20">
-                                {item.confidenceScore}% Match
+                                {typeof item.confidenceScore === 'number' ? `${item.confidenceScore}% Match` : 'Accent estimate'}
                               </span>
                             </div>
                             <p className="text-[11px] text-slate-400 truncate mt-0.5">

@@ -23,7 +23,7 @@ import { AudioUploader } from '@/components/AudioUploader';
 import { AnalysisResultView } from '@/components/AnalysisResultView';
 import { AdminModal } from '@/components/AdminModal';
 import { AuthModal } from '@/components/AuthModal';
-import { AccentAnalysisResponse, QuotaStatus, AcousticFeatures } from '@/lib/types';
+import { AccentAnalysisResponse, QuotaStatus } from '@/lib/types';
 import { User } from '@/lib/auth';
 
 const jsonLdData = {
@@ -46,10 +46,7 @@ const jsonLdData = {
       featureList: [
         'Live microphone recording with soundwave visualizer',
         'Audio file upload (.mp3, .wav, .m4a, .webm)',
-        'Formant frequency tracking (F1, F2, F3) for retroflex consonants',
-        'Voice Onset Time (VOT) plosive de-aspiration measurement',
-        'Imitated accent vs native substrate detection',
-        'Syllable-timed vs stress-timed speech rhythm (nPVI)',
+        'Accent estimates with examples from the recording',
       ],
     },
     {
@@ -61,7 +58,7 @@ const jsonLdData = {
           name: 'How does AccentAI determine a country accent from audio only?',
           acceptedAnswer: {
             '@type': 'Answer',
-            text: 'AccentAI analyzes acoustic physics from the sound waveform: third formant (F3) transitions for retroflex consonants, Voice Onset Time (VOT) in milliseconds, steady-state vowel formants versus diphthongs, and normalized Pairwise Variability Index (nPVI) for syllable timing.',
+            text: 'The audio model listens for pronunciation patterns in words spoken in the recording. If the evidence is weak, it returns no match.',
           },
         },
         {
@@ -77,7 +74,7 @@ const jsonLdData = {
           name: 'Can AccentAI detect when someone is imitating or faking an accent?',
           acceptedAnswer: {
             '@type': 'Answer',
-            text: 'Yes. While speakers can adopt surface slang words (like using Australian or British slang), their involuntary native phonetic substrate (such as retroflex stops or monophthongs) still leaks through in the spectral audio signal.',
+            text: 'The app estimates how speech sounds in a recording. It cannot determine whether someone is imitating an accent.',
           },
         },
       ],
@@ -182,15 +179,11 @@ export default function Home() {
     }
   };
 
-  const [audioDuration, setAudioDuration] = useState<number | undefined>();
-  const [clientAcoustics, setClientAcoustics] = useState<AcousticFeatures | undefined>();
 
   const handleReset = () => {
     setAudioBlob(null);
     setFileName('audio_sample.webm');
     setLiveTranscript('');
-    setAudioDuration(undefined);
-    setClientAcoustics(undefined);
     setAnalysisResult(null);
     setError(null);
   };
@@ -198,15 +191,11 @@ export default function Home() {
   const handleAudioReady = (
     blob: Blob,
     name: string,
-    transcript?: string,
-    duration?: number,
-    acoustics?: AcousticFeatures
+    transcript?: string
   ) => {
     setAudioBlob(blob);
     setFileName(name);
     if (transcript !== undefined) setLiveTranscript(transcript);
-    if (duration !== undefined) setAudioDuration(duration);
-    if (acoustics) setClientAcoustics(acoustics);
     setError(null);
     setAnalysisResult(null); // Clear previous result when fresh audio is ready
   };
@@ -228,33 +217,6 @@ export default function Home() {
     try {
       const formData = new FormData();
       formData.append('file', audioBlob, fileName);
-      if (liveTranscript) {
-        formData.append('transcript', liveTranscript);
-      }
-      if (audioDuration) {
-        formData.append('duration', audioDuration.toString());
-      }
-      if (clientAcoustics) {
-        if (Number.isFinite(clientAcoustics.rms)) {
-          formData.append('rms', clientAcoustics.rms.toString());
-        }
-        if (Number.isFinite(clientAcoustics.zeroCrossingRate)) {
-          formData.append('zeroCrossingRate', clientAcoustics.zeroCrossingRate.toString());
-        }
-        if (Number.isFinite(clientAcoustics.highFreqRatio)) {
-          formData.append('highFreqRatio', clientAcoustics.highFreqRatio.toString());
-        }
-        if (Number.isFinite(clientAcoustics.estimatedPitchHz)) {
-          formData.append('estimatedPitchHz', clientAcoustics.estimatedPitchHz.toString());
-        }
-        if (Number.isFinite(clientAcoustics.speechRhythmRatio)) {
-          formData.append('speechRhythmRatio', clientAcoustics.speechRhythmRatio.toString());
-        }
-        if (Number.isFinite(clientAcoustics.syllableRate)) {
-          formData.append('syllableRate', clientAcoustics.syllableRate.toString());
-        }
-      }
-
       const headers: Record<string, string> = {};
       if (isAdmin && adminPasscode) {
         headers['x-admin-key'] = adminPasscode;
@@ -268,18 +230,16 @@ export default function Home() {
 
       const data = await res.json();
 
+      if (!isAdmin && quota && typeof data.quotaRemaining === 'number') {
+        setQuota({ ...quota, triesRemaining: Math.max(0, data.quotaRemaining) });
+      }
+
       if (!res.ok) {
         throw new Error(data.error || 'Failed to analyze audio.');
       }
 
       setAnalysisResult(data);
 
-      if (!isAdmin && quota) {
-        setQuota({
-          ...quota,
-          triesRemaining: Math.max(0, data.quotaRemaining),
-        });
-      }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Analysis failed. Please check network connection.';
       setError(msg);
@@ -291,7 +251,7 @@ export default function Home() {
   const faqItems = [
     {
       q: 'How does AccentAI determine country accents using audio only?',
-      a: 'AccentAI examines vocal acoustic physics rather than text alone. It computes third-formant (F3) frequency transitions for retroflex consonants ([ʈ, ɖ]), plosive Voice Onset Time (VOT) in milliseconds, steady-state vowel formants versus diphthongs, and normalized Pairwise Variability Index (nPVI) for rhythmic cadence.',
+      a: 'The audio model listens for pronunciation patterns in words spoken in the recording. If the evidence is weak, it returns no match.',
     },
     {
       q: 'How does the 5 free daily tries quota work?',
@@ -299,11 +259,11 @@ export default function Home() {
     },
     {
       q: 'Can AccentAI detect if someone is imitating another accent?',
-      a: 'Yes. When speakers mimic an accent (such as using Australian or British colloquialisms like "mate"), their deeper involuntary native phonology (e.g. dental stops, retroflexion, or monophthongs) still leaks into the spectral signal. AccentAI flags both the attempted style and the underlying native substrate.',
+      a: 'The app estimates how speech sounds in a recording. It cannot determine whether someone is imitating an accent.',
     },
     {
       q: 'Is my voice recording stored or uploaded publicly?',
-      a: 'No. All recordings are processed securely and transiently for acoustic feature extraction. Audio is never stored publicly or shared with third parties.',
+      a: 'Your recording is sent to Google Gemini for analysis. AccentAI does not publish your recording.',
     },
   ];
 
@@ -501,7 +461,7 @@ export default function Home() {
               </div>
               <h3 className="text-sm font-bold text-white">Audio Waveform Capture</h3>
               <p className="text-xs text-slate-400 leading-relaxed">
-                Live microphone or uploaded audio is converted to clean 16kHz uncompressed PCM audio. FFT windowing decomposes the signal into frequency components.
+                Live microphone or uploaded audio is converted to clean 16kHz uncompressed PCM audio.
               </p>
             </div>
 
@@ -509,9 +469,9 @@ export default function Home() {
               <div className="w-10 h-10 rounded-xl bg-purple-500/20 text-purple-400 flex items-center justify-center font-bold">
                 2
               </div>
-              <h3 className="text-sm font-bold text-white">Formants & VOT Extraction</h3>
+              <h3 className="text-sm font-bold text-white">Pronunciation Evidence</h3>
               <p className="text-xs text-slate-400 leading-relaxed">
-                Computes third-formant (F3) retroflex downward drops, Voice Onset Time (VOT) in milliseconds, and Pairwise Variability Index (nPVI) for syllable timing.
+                Gemini listens for pronunciation patterns and identifies examples in the words spoken.
               </p>
             </div>
 
@@ -521,7 +481,7 @@ export default function Home() {
               </div>
               <h3 className="text-sm font-bold text-white">Dialectological Matching</h3>
               <p className="text-xs text-slate-400 leading-relaxed">
-                Feature vectors are benchmarked against global linguistic atlases (Speech Accent Archive, IDEA) to compute country probabilities and detect imitation.
+                When the sample supports a match, you get an accent estimate and the words behind it. Otherwise, the app asks for a clearer sample.
               </p>
             </div>
           </div>

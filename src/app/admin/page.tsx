@@ -348,7 +348,7 @@ export default function AdminPage() {
                             <div className="flex items-center space-x-2">
                               <span className="font-bold text-white text-sm truncate">{item.country}</span>
                               <span className="px-2 py-0.5 rounded-full bg-indigo-500/10 text-indigo-300 text-xs font-mono border border-indigo-500/20">
-                                {item.confidenceScore}% Match
+                                {typeof item.confidenceScore === 'number' ? `${item.confidenceScore}% Match` : 'Accent estimate'}
                               </span>
                             </div>
                             <p className="text-xs text-slate-400 truncate mt-0.5">

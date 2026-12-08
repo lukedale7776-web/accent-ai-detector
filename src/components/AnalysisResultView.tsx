@@ -3,7 +3,6 @@
 import React, { useState } from 'react';
 import {
   Globe2,
-  CheckCircle2,
   AlertTriangle,
   Layers,
   Activity,
@@ -11,7 +10,6 @@ import {
   Copy,
   Check,
   Sparkles,
-  BarChart3,
   Share2,
   ExternalLink,
   RotateCcw,
@@ -31,12 +29,11 @@ export const AnalysisResultView: React.FC<AnalysisResultViewProps> = ({ result, 
   const [copiedShare, setCopiedShare] = useState(false);
 
   const shareUrl = typeof window !== 'undefined' ? window.location.origin : 'https://accent-ai-detector.vercel.app';
-  const shareText = `🎙️ I scored ${result.confidenceScore}% ${result.primaryCountry} (${result.countryFlag}) on AccentAI! Can it recognize where your accent is from? Test your voice free: ${shareUrl}`;
+  const shareText = `🎙️ My accent sounded like ${result.regionOrDialect} (${result.countryFlag}) on AccentAI! Can it recognize where your accent is from? Test your voice free: ${shareUrl}`;
 
   const copyReport = () => {
     const text = `AccentAI Analysis Report:
 Primary Country: ${result.primaryCountry} (${result.countryFlag})
-Confidence: ${result.confidenceScore}%
 Dialect/Substrate: ${result.regionOrDialect}
 Rhythm: ${result.prosodyAndRhythm.rhythmType}
 Transcript: "${result.transcription}"
@@ -58,7 +55,7 @@ Summary: ${result.verdictSummary}`;
   };
 
   const handleRedditShare = () => {
-    const title = `I scored ${result.confidenceScore}% ${result.primaryCountry} (${result.countryFlag}) on this acoustic accent detector. What does it give your voice?`;
+    const title = `My accent sounded like ${result.regionOrDialect} (${result.countryFlag}) on this acoustic accent detector. What does it give your voice?`;
     const url = `https://reddit.com/submit?url=${encodeURIComponent(shareUrl)}&title=${encodeURIComponent(title)}`;
     window.open(url, '_blank');
   };
@@ -82,11 +79,7 @@ Summary: ${result.verdictSummary}`;
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-xs uppercase font-bold tracking-widest text-indigo-400">
-                    Primary Country Match
-                  </span>
-                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">
-                    <CheckCircle2 className="w-3 h-3 mr-1 text-emerald-400" />
-                    Verified
+                    Possible Accent Match
                   </span>
                   {result.engineTelemetry?.primaryEngineUsed && (
                     <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
@@ -119,30 +112,12 @@ Summary: ${result.verdictSummary}`;
               </div>
             </div>
 
-            {/* Confidence Meter */}
-            <div className="p-4 rounded-2xl bg-white/5 border border-white/10 max-w-sm">
-              <div className="flex items-baseline justify-between">
-                <span className="text-xs text-slate-400 font-semibold uppercase tracking-wider">
-                  Match Confidence
-                </span>
-                <span className="text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 via-purple-300 to-cyan-400">
-                  {result.confidenceScore}%
-                </span>
-              </div>
-              <div className="w-full h-2 bg-slate-800 rounded-full mt-2 overflow-hidden">
-                <div
-                  className="h-full bg-gradient-to-r from-indigo-500 via-purple-500 to-cyan-400 rounded-full transition-all duration-1000"
-                  style={{ width: `${result.confidenceScore}%` }}
-                />
-              </div>
-            </div>
           </div>
 
           {/* Right: Live Procedural 2.5D Motion Graphics Animation */}
           <div className="w-full lg:w-auto flex flex-col items-center justify-center shrink-0">
             <CountryMotionGraphic
               country={result.primaryCountry}
-              confidence={result.confidenceScore}
             />
           </div>
         </div>
@@ -157,7 +132,7 @@ Summary: ${result.verdictSummary}`;
               </h4>
               <p className="text-xs text-slate-300 mt-1 leading-relaxed">
                 {result.imitatedAccentDetails ||
-                  'The speaker is attempting stylistic traits of another accent, but the acoustic physics reveal an underlying native substrate.'}
+                  'The speaker is attempting stylistic traits of another accent, but the pronunciation reveal an underlying native substrate.'}
               </p>
             </div>
           </div>
@@ -228,44 +203,6 @@ Summary: ${result.verdictSummary}`;
 
       {/* Two column breakdown: Runner-up countries + Prosody */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {/* Runner-Up Matches */}
-        <div className="p-6 rounded-2xl glass-panel border border-white/10 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm font-bold text-white flex items-center space-x-2">
-                <BarChart3 className="w-4 h-4 text-indigo-400" />
-                <span>Runner-Up Candidate Countries</span>
-              </h3>
-              <span className="text-[10px] text-slate-400">Acoustic Proximity</span>
-            </div>
-
-            <div className="space-y-3.5">
-              {result.runnerUpCountries.map((item, idx) => (
-                <div key={idx} className="p-3 rounded-xl bg-white/5 border border-white/5">
-                  <div className="flex items-center justify-between mb-1.5">
-                    <div className="flex items-center space-x-2">
-                      <span className="text-base">{item.flag}</span>
-                      <span className="text-xs font-semibold text-white">{item.country}</span>
-                    </div>
-                    <span className="text-xs font-bold text-slate-300">
-                      {item.probability}%
-                    </span>
-                  </div>
-                  <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden mb-1.5">
-                    <div
-                      className="h-full bg-slate-400 rounded-full"
-                      style={{ width: `${item.probability}%` }}
-                    />
-                  </div>
-                  <p className="text-[11px] text-slate-400 leading-relaxed">
-                    {item.rationale}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-
         {/* Prosodic & Rhythm Dynamics */}
         <div className="p-6 rounded-2xl glass-panel border border-white/10 flex flex-col justify-between">
           <div>

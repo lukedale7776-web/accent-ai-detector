@@ -6,7 +6,7 @@ export interface AnalysisLogEntry {
   timestamp: string;
   country: string;
   countryFlag: string;
-  confidenceScore: number;
+  confidenceScore?: number;
   regionOrDialect: string;
   durationSec: number;
   rhythmType: string;
