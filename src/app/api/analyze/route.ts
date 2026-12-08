@@ -7,6 +7,7 @@ import { recordAnalysis } from '@/lib/analytics';
 export const maxDuration = 60;
 
 const MAX_AUDIO_BYTES = 4 * 1024 * 1024;
+const REGION_NAMES = new Intl.DisplayNames(['en'], { type: 'region', fallback: 'none' });
 const NO_MATCH = 'Could not identify an accent reliably. Try 15–30 seconds of clear, natural English speech from one speaker.';
 const PROMPT = `Listen to the supplied audio and assess the English pronunciation.
 Use only pronunciation you can hear in the clip. Never infer nationality, birthplace,
@@ -112,7 +113,9 @@ export async function POST(request: NextRequest) {
     } catch {
       return NextResponse.json({ error: 'The audio model returned an unreadable result. Please retry.', quotaRemaining: remaining }, { status: 502 });
     }
-    const country = clean(result?.primaryCountry, 80);
+    const label = clean(result?.primaryCountry, 80);
+    const code = label.toUpperCase() === 'UK' ? 'GB' : label.toUpperCase();
+    const country = /^[A-Z]{2}$/.test(code) ? REGION_NAMES.of(code) : label;
     const transcript = clean(result?.transcription, 2000);
     const dialect = clean(result?.regionOrDialect, 120);
     const summary = clean(result?.verdictSummary, 600);
