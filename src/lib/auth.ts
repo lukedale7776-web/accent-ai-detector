@@ -15,7 +15,6 @@ export interface StoredUser extends User {
 }
 
 const AUTH_COOKIE = 'accentai_session';
-const SESSION_SECRET = process.env.ADMIN_SECRET_KEY || 'accentai_super_secret_session_key_2026';
 
 export const ADMIN_EMAILS = ['lukedale7776@gmail.com', 'admin@accentai.com'];
 
@@ -24,34 +23,21 @@ export function isOwnerAdminEmail(email?: string | null): boolean {
   return ADMIN_EMAILS.includes(email.toLowerCase().trim());
 }
 
-// In-memory user store for serverless instance (pre-seeded with demo account)
+// In-memory user store for registered users.
 const usersByEmail = new Map<string, StoredUser>();
 
-// Pre-seed primary owner admin: Luke Dale (lukedale7776@gmail.com)
-const lukeSalt = crypto.randomBytes(16).toString('hex');
-const lukeHash = crypto.scryptSync('admin123', lukeSalt, 64).toString('hex');
-usersByEmail.set('lukedale7776@gmail.com', {
-  id: 'usr_owner_lukedale',
-  name: 'Luke Dale',
-  email: 'lukedale7776@gmail.com',
-  role: 'admin',
-  createdAt: new Date().toISOString(),
-  passwordHash: lukeHash,
-  salt: lukeSalt,
-});
+function getSessionSecret(): string {
+  const secret = process.env.SESSION_SECRET;
+  if (!secret) throw new Error('Session authentication is not configured.');
+  return secret;
+}
 
-// Pre-seed backup admin
-const adminSalt = crypto.randomBytes(16).toString('hex');
-const adminHash = crypto.scryptSync('admin123', adminSalt, 64).toString('hex');
-usersByEmail.set('admin@accentai.com', {
-  id: 'usr_admin',
-  name: 'Admin',
-  email: 'admin@accentai.com',
-  role: 'admin',
-  createdAt: new Date().toISOString(),
-  passwordHash: adminHash,
-  salt: adminSalt,
-});
+export function matchesConfiguredSecret(value: string, secret?: string): boolean {
+  if (!secret) return false;
+  const actual = crypto.createHash('sha256').update(value).digest();
+  const expected = crypto.createHash('sha256').update(secret).digest();
+  return crypto.timingSafeEqual(actual, expected);
+}
 
 export function hashPassword(password: string): { hash: string; salt: string } {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -73,28 +59,28 @@ export function createSessionToken(user: User): string {
     exp: Date.now() + 1000 * 60 * 60 * 24 * 7, // 7 days
   });
   const encoded = Buffer.from(payload).toString('base64url');
-  const signature = crypto.createHmac('sha256', SESSION_SECRET).update(encoded).digest('base64url');
+  const signature = crypto.createHmac('sha256', getSessionSecret()).update(encoded).digest('base64url');
   return `${encoded}.${signature}`;
 }
 
 export function verifySessionToken(token: string): User | null {
   try {
-    const [encoded, signature] = token.split('.');
-    if (!encoded || !signature) return null;
+    const [encoded, signature, extra] = token.split('.');
+    if (!encoded || !signature || extra !== undefined) return null;
 
-    const expectedSig = crypto.createHmac('sha256', SESSION_SECRET).update(encoded).digest('base64url');
+    const expectedSig = crypto.createHmac('sha256', getSessionSecret()).update(encoded).digest('base64url');
     if (!crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expectedSig))) {
       return null;
     }
 
     const payload = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf-8'));
-    if (payload.exp < Date.now()) return null;
+    if (!Number.isFinite(payload.exp) || payload.exp <= Date.now()) return null;
 
     return {
       id: payload.id,
       name: payload.name,
       email: payload.email,
-      role: isOwnerAdminEmail(payload.email) ? 'admin' : payload.role,
+      role: payload.role === 'admin' && isOwnerAdminEmail(payload.email) ? 'admin' : 'user',
       createdAt: new Date().toISOString(),
     };
   } catch {
@@ -127,20 +113,20 @@ export function clearSessionCookie() {
 }
 
 export function registerUser(name: string, email: string, password: string): { user: User } {
+  getSessionSecret();
   const normalizedEmail = email.toLowerCase().trim();
-  if (usersByEmail.has(normalizedEmail)) {
+  if (isOwnerAdminEmail(normalizedEmail) || usersByEmail.has(normalizedEmail)) {
     throw new Error('An account with this email already exists.');
   }
 
   const { hash, salt } = hashPassword(password);
   const id = 'usr_' + crypto.randomBytes(8).toString('hex');
-  const role: 'user' | 'admin' = isOwnerAdminEmail(normalizedEmail) ? 'admin' : 'user';
 
   const storedUser: StoredUser = {
     id,
     name: name.trim(),
     email: normalizedEmail,
-    role,
+    role: 'user',
     createdAt: new Date().toISOString(),
     passwordHash: hash,
     salt,
@@ -154,37 +140,24 @@ export function registerUser(name: string, email: string, password: string): { u
 
 export function authenticateUser(email: string, password: string): { user: User } {
   const normalizedEmail = email.toLowerCase().trim();
-  const storedUser = usersByEmail.get(normalizedEmail);
-
-  if (!storedUser) {
-    // If owner admin email, automatically auto-provision
-    if (isOwnerAdminEmail(normalizedEmail)) {
-      const { hash, salt } = hashPassword(password);
-      const newAdmin: StoredUser = {
-        id: 'usr_owner_lukedale',
-        name: 'Luke Dale',
-        email: normalizedEmail,
-        role: 'admin',
-        createdAt: new Date().toISOString(),
-        passwordHash: hash,
-        salt,
-      };
-      usersByEmail.set(normalizedEmail, newAdmin);
-      const { passwordHash: _, salt: __, ...publicUser } = newAdmin;
-      return { user: publicUser };
-    }
-    throw new Error('Invalid email or password.');
-  }
-
-  // Allow admin123 fallback for owner admin
-  const isMasterPass = isOwnerAdminEmail(normalizedEmail) && password === 'admin123';
-  const isValid = isMasterPass || verifyPassword(password, storedUser.passwordHash, storedUser.salt);
-  if (!isValid) {
-    throw new Error('Invalid email or password.');
-  }
-
   if (isOwnerAdminEmail(normalizedEmail)) {
-    storedUser.role = 'admin';
+    if (!matchesConfiguredSecret(password, process.env.ADMIN_PASSWORD)) {
+      throw new Error('Invalid email or password.');
+    }
+
+    const primary = normalizedEmail === ADMIN_EMAILS[0];
+    return { user: {
+      id: primary ? 'usr_owner_lukedale' : 'usr_admin',
+      name: primary ? 'Luke Dale' : 'Admin',
+      email: normalizedEmail,
+      role: 'admin',
+      createdAt: new Date().toISOString(),
+    } };
+  }
+
+  const storedUser = usersByEmail.get(normalizedEmail);
+  if (!storedUser || !verifyPassword(password, storedUser.passwordHash, storedUser.salt)) {
+    throw new Error('Invalid email or password.');
   }
 
   const { passwordHash: _, salt: __, ...publicUser } = storedUser;

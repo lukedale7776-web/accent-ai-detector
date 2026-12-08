@@ -50,7 +50,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
 
     setIsLoadingAnalytics(true);
     try {
-      const res = await fetch(`/api/analytics/stats?key=${encodeURIComponent(key)}`);
+      const res = await fetch('/api/analytics/stats', { headers: key ? { 'x-admin-key': key } : {} });
       if (res.ok) {
         const json = await res.json();
         if (json.success && json.data) {
@@ -364,7 +364,7 @@ export const AdminModal: React.FC<AdminModalProps> = ({
                   type="password"
                   value={passcode}
                   onChange={(e) => setPasscode(e.target.value)}
-                  placeholder="Enter admin passcode (e.g. admin123)..."
+                  placeholder="Enter admin passcode..."
                   required
                   autoFocus
                   className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950/60 border border-white/10 text-white text-sm placeholder:text-slate-600 focus:outline-none focus:border-indigo-500 transition-all pl-9"

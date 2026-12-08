@@ -1,10 +1,9 @@
 import { cookies } from 'next/headers';
 import { QuotaStatus } from './types';
-import { getCurrentUser, isOwnerAdminEmail } from './auth';
+import { getCurrentUser, matchesConfiguredSecret } from './auth';
 
 const MAX_DAILY_TRIES = 5;
 const COOKIE_NAME = 'accentai_quota';
-const ADMIN_PASSCODE = process.env.ADMIN_SECRET_KEY || 'admin123';
 
 interface StoredQuota {
   date: string; // YYYY-MM-DD
@@ -23,16 +22,15 @@ function getMidnightUTC(): string {
 }
 
 export function checkAdminAccess(providedKey?: string | null): boolean {
-  // Check if active user session belongs to owner admin (lukedale7776@gmail.com)
   try {
     const user = getCurrentUser();
-    if (user && isOwnerAdminEmail(user.email)) return true;
+    if (user?.role === 'admin') return true;
   } catch {
     // ignore
   }
 
   if (!providedKey) return false;
-  return providedKey.trim() === ADMIN_PASSCODE.trim();
+  return matchesConfiguredSecret(providedKey.trim(), process.env.ADMIN_SECRET_KEY);
 }
 
 export function getQuotaStatus(isAdmin: boolean): QuotaStatus {
