@@ -85,7 +85,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Daily quota exceeded. Quota resets at 00:00 UTC.', quotaRemaining: 0 }, { status: 429 });
     }
 
-    const model = process.env.GEMINI_AUDIO_MODEL?.trim() || 'gemini-3.8-flash';
+    const model = process.env.GEMINI_AUDIO_MODEL?.trim() || 'gemini-3.5-flash';
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
     let rawText: string;
     try {
